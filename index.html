@@ -10,36 +10,60 @@
 <meta name="robots" content="noindex">
 <title>Argus Biometrie</title>
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Argus Biometrie: Live-Gesichtsscan mit Effekten. Läuft komplett auf dem Handy, kein Bild verlässt das Gerät. */
-:root{--c:#78e2ff;--ok:#5fe0a8;--bad:#ff5d6e;--ink:#e8eef9;--dim:#6c7a94}
+/* Argus Biometrie: Live-Gesichtsscan. Kamera läuft als Video (GPU), Effekte als leichte Ebenen darüber. Alles bleibt auf dem Handy. */
+:root{--c:#78e2ff;--ok:#5fe0a8;--bad:#ff5d6e;--ink:#e8eef9;--dim:#8a97ad;--tint:rgba(70,170,230,.34)}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:#02040a;color:var(--ink);overflow:hidden;font-family:"IBM Plex Mono",ui-monospace,monospace;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-#fx{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block}
-video{position:fixed;opacity:0;pointer-events:none;width:2px;height:2px}
+.layer{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none}
+#cam{object-fit:cover;transform:scaleX(-1);filter:saturate(.55) contrast(1.12) brightness(1.06);opacity:0;transition:opacity .7s ease,filter .5s}
+#cam.on{opacity:1}
+.tint{background:var(--tint);mix-blend-mode:color;transition:background .5s}
+body.ok{--tint:rgba(70,220,150,.34)}body.bad{--tint:rgba(255,70,90,.42)}
+.grid{opacity:.55;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='76' viewBox='0 0 44 76'%3E%3Cpath d='M22 0l22 12.7v25.4L22 50.8 0 38.1V12.7zM22 50.8V76' fill='none' stroke='%2378e2ff' stroke-opacity='.12'/%3E%3C/svg%3E")}
+.lines{background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+.vig{background:radial-gradient(ellipse 75% 60% at 50% 42%,transparent 45%,rgba(2,4,10,.78) 100%)}
+#fx{display:block}
+body.bad #cam{animation:glitch .5s steps(2) 2}
+@keyframes glitch{0%{transform:scaleX(-1) translate(0)}25%{transform:scaleX(-1) translate(-8px,2px) skewX(4deg);filter:saturate(2) hue-rotate(90deg) contrast(1.4)}50%{transform:scaleX(-1) translate(6px,-3px)}75%{transform:scaleX(-1) translate(-3px,1px) skewX(-3deg);filter:hue-rotate(-60deg) contrast(1.6)}100%{transform:scaleX(-1)}}
+.flash{background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.75),rgba(120,226,255,.25) 40%,transparent 70%);opacity:0}
+.flash.go{animation:flash .9s ease-out}
+@keyframes flash{0%{opacity:1}100%{opacity:0}}
 .hud{position:fixed;left:0;right:0;pointer-events:none;text-align:center;padding:0 20px}
-.top{top:calc(env(safe-area-inset-top,0px) + 18px)}
-.top b{display:block;font-family:Rajdhani,sans-serif;font-weight:700;font-size:22px;letter-spacing:.5em;padding-left:.5em;color:var(--c);text-shadow:0 0 18px var(--c)}
-.top span{font-size:10.5px;letter-spacing:.24em;color:var(--dim)}
-.bot{bottom:calc(env(safe-area-inset-bottom,0px) + 26px)}
-#msg{font-family:Rajdhani,sans-serif;font-weight:600;font-size:clamp(20px,5.4vw,30px);letter-spacing:.16em;text-transform:uppercase;color:var(--ink);text-shadow:0 0 22px rgba(120,226,255,.55);min-height:1.3em}
-#sub{margin-top:6px;font-size:12px;color:var(--dim);letter-spacing:.06em;min-height:1.4em}
-.go{pointer-events:auto;margin-top:18px;display:inline-grid;place-items:center;width:132px;height:132px;border-radius:50%;border:1.5px solid var(--c);background:radial-gradient(circle,rgba(120,226,255,.28),rgba(120,226,255,.04) 62%,transparent 70%);color:var(--ink);font:600 16px Rajdhani,sans-serif;letter-spacing:.28em;padding-left:.28em;cursor:pointer;box-shadow:0 0 40px -6px var(--c),inset 0 0 30px -10px var(--c);animation:breath 2.4s ease-in-out infinite}
-.go:active{transform:scale(.96)}
+.top{top:calc(env(safe-area-inset-top,0px) + 16px)}
+.top b{display:block;font-family:Rajdhani,sans-serif;font-weight:700;font-size:24px;letter-spacing:.5em;padding-left:.5em;color:var(--c);text-shadow:0 0 18px var(--c)}
+.top span{font-size:11px;letter-spacing:.24em;color:var(--dim)}
+.bot{bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+#msg{font-family:Rajdhani,sans-serif;font-weight:700;font-size:clamp(24px,6.4vw,34px);letter-spacing:.14em;text-transform:uppercase;color:#fff;text-shadow:0 0 24px rgba(120,226,255,.75),0 2px 12px rgba(0,0,0,.8);min-height:1.25em}
+body.ok #msg{text-shadow:0 0 26px rgba(95,224,168,.9),0 2px 12px rgba(0,0,0,.8)}body.bad #msg{text-shadow:0 0 26px rgba(255,93,110,.9),0 2px 12px rgba(0,0,0,.8)}
+#sub{margin-top:6px;font-size:13px;color:#c9d3e3;letter-spacing:.04em;min-height:1.4em;text-shadow:0 1px 8px rgba(0,0,0,.9)}
+#bar{width:min(320px,70vw);height:3px;margin:12px auto 0;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--c);box-shadow:0 0 12px var(--c);transition:width .25s ease}
+body.ok #bar i{background:var(--ok)}
+.go{pointer-events:auto;margin-top:16px;display:inline-grid;place-items:center;width:128px;height:128px;border-radius:50%;border:1.5px solid var(--c);background:radial-gradient(circle,rgba(120,226,255,.3),rgba(120,226,255,.05) 62%,transparent 70%);color:#fff;font:700 17px Rajdhani,sans-serif;letter-spacing:.3em;padding-left:.3em;cursor:pointer;box-shadow:0 0 40px -6px var(--c),inset 0 0 30px -10px var(--c);animation:breath 2.4s ease-in-out infinite}
+.go:active{transform:scale(.95)}
 @keyframes breath{50%{box-shadow:0 0 70px -4px var(--c),inset 0 0 40px -8px var(--c)}}
-.links{pointer-events:auto;margin-top:14px;display:flex;gap:16px;justify-content:center}
-.links button{background:none;border:0;color:var(--dim);font:12px "IBM Plex Mono",monospace;letter-spacing:.06em;text-decoration:underline;text-underline-offset:3px;padding:10px;cursor:pointer}
+.links{pointer-events:auto;margin-top:10px;display:flex;gap:16px;justify-content:center}
+.links button{background:none;border:0;color:var(--dim);font:12px "IBM Plex Mono",monospace;text-decoration:underline;text-underline-offset:3px;padding:10px;cursor:pointer}
 [hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.go{animation:none}body.bad #cam{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="fx"></canvas>
-<video id="cam" playsinline muted autoplay></video>
+<video id="cam" class="layer" playsinline muted autoplay></video>
+<div class="layer tint"></div>
+<div class="layer grid"></div>
+<div class="layer vig"></div>
+<canvas id="fx" class="layer"></canvas>
+<div class="layer lines"></div>
+<div class="layer flash" id="flash"></div>
 <div class="hud top"><b>ARGUS</b><span id="mode">BIOMETRISCHE VERIFIKATION</span></div>
 <div class="hud bot">
   <div id="msg">Bereit</div>
   <div id="sub">Tippe, um den Scan zu starten</div>
+  <div id="bar" hidden><i></i></div>
   <button class="go" id="go" type="button">SCAN</button>
   <div class="links" id="links"><button type="button" id="reEnroll">Gesicht neu einlernen</button></div>
 </div>
@@ -50,164 +74,162 @@ video{position:fixed;opacity:0;pointer-events:none;width:2px;height:2px}
 const $=id=>document.getElementById(id);
 const cv=$("fx"),cx=cv.getContext("2d"),vid=$("cam");
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const NTFY="https://ntfy.sh/";
 const hash=new URLSearchParams(location.hash.slice(1));
-if(hash.get("pair")&&/^[0-9a-f]{32,128}$/.test(hash.get("pair"))){LS.set("argus.scan.secret",hash.get("pair"));history.replaceState(null,"",location.pathname)}
+if(/^[0-9a-f]{64}$/.test(hash.get("pair")||"")){LS.set("argus.scan.secret",hash.get("pair"));history.replaceState(null,"",location.pathname)}
 const REQ=/^[a-z0-9]{6,40}$/.test(hash.get("r")||"")?hash.get("r"):null;
 const S={stage:"idle",secret:LS.get("argus.scan.secret",null),descs:LS.get("argus.scan.descs",[]),enroll:false,api:null,ready:null,stream:null,
-  det:null,L:null,tri:null,box:null,score:0,prog:0,got:[],t0:performance.now(),tStage:performance.now(),result:null,pct:0,parts:[],yaw:0,fps:0};
+  T:null,L:null,tri:null,box:null,bs:null,score:0,prog:0,pv:0,got:[],tStage:performance.now(),result:null,pct:0,parts:[],yaw:0,fps:0,it:0};
 S.enroll=!S.descs.length;
 const say=(a,b)=>{$("msg").textContent=a;$("sub").textContent=b||""};
-function setStage(s){S.stage=s;S.tStage=performance.now()}
+const setStage=s=>{S.stage=s;S.tStage=performance.now()};
+const bar=p=>{$("bar").hidden=p==null;if(p!=null)$("bar").firstChild.style.width=Math.round(p*100)+"%"};
 $("mode").textContent=S.enroll?"GESICHT EINLERNEN":REQ?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
-if(!S.descs.length)$("reEnroll").hidden=true;
-if(REQ&&!S.secret)say("Nicht gekoppelt","Öffne in Argus: Einstellungen → Live-Scanner koppeln");
+$("reEnroll").hidden=!S.descs.length;
+if(REQ&&!S.secret)say("Nicht gekoppelt","In Argus: Einstellungen → Live-Scanner koppeln");
 else if(S.enroll)say("Gesicht einlernen","Tippe auf Scan und schau in die Kamera");
+
+/* Text-Effekt: Buchstaben laufen durch */
+function scramble(text){const el=$("msg"),ch="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#/%";let f=0;const n=text.length;clearInterval(scramble.t);
+  scramble.t=setInterval(()=>{f++;el.textContent=text.split("").map((c,i)=>c===" "||i<f/1.6?c:ch[Math.random()*ch.length|0]).join("");if(f/1.6>=n){clearInterval(scramble.t);el.textContent=text}},28)}
 
 /* ---------- Ton ---------- */
 let AC=null;
 function tone(f,d=.08,v=.05,type="sine",when=0){if(!AC)return;const t=AC.currentTime+when,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}
-const sfx={tick:()=>tone(1800+Math.random()*600,.04,.018,"square"),lock:()=>{tone(660,.12,.05);tone(990,.16,.05,"sine",.08)},
-  ok:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.5,.07,"triangle",i*.09));tone(2093,.9,.03,"sine",.4)},bad:()=>{tone(180,.35,.09,"sawtooth");tone(140,.45,.08,"sawtooth",.18)}};
+const sfx={tick:()=>tone(1700+Math.random()*700,.04,.02,"square"),lock:()=>{tone(660,.12,.05);tone(990,.16,.05,"sine",.08)},
+  ok:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.55,.07,"triangle",i*.08));tone(2093,.9,.03,"sine",.36)},bad:()=>{tone(180,.35,.09,"sawtooth");tone(140,.45,.08,"sawtooth",.18)}};
 
-/* ---------- Modelle (mit Zwischenspeicher) ---------- */
+/* ---------- Modelle ---------- */
 function loadModels(){if(S.ready)return S.ready;const api=window.faceapi;
-  S.ready=(async()=>{if(!api)throw new Error("Bibliothek nicht geladen");try{await api.tf.setBackend("webgl")}catch{}await api.tf.ready();
+  S.ready=(async()=>{if(!api)throw new Error("lib");try{await api.tf.setBackend("webgl")}catch{}await api.tf.ready();
     await Promise.all([api.nets.tinyFaceDetector.loadFromUri("models"),api.nets.faceLandmark68Net.loadFromUri("models"),api.nets.faceRecognitionNet.loadFromUri("models")]);
     const c=document.createElement("canvas");c.width=c.height=160;c.getContext("2d").fillRect(0,0,160,160);
-    try{await api.detectSingleFace(c,new api.TinyFaceDetectorOptions({inputSize:160}));await api.detectFaceLandmarks(c);await api.computeFaceDescriptor(c)}catch{}
+    try{await api.detectSingleFace(c,new api.TinyFaceDetectorOptions({inputSize:224}));await api.detectFaceLandmarks(c);await api.computeFaceDescriptor(c)}catch{}
     S.api=api;return api})();
   S.ready.catch(()=>{S.ready=null});return S.ready}
 loadModels().catch(()=>{});
 
 /* ---------- Kamera ---------- */
 async function startCam(){if(S.stream)return;
-  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:720},height:{ideal:960}},audio:false});
-  vid.srcObject=S.stream;await vid.play().catch(()=>{});await new Promise(r=>{if(vid.videoWidth)return r();vid.onloadedmetadata=()=>r()})}
-function stopCam(){S.stream?.getTracks().forEach(t=>t.stop());S.stream=null}
+  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:860},frameRate:{ideal:30}},audio:false});
+  vid.srcObject=S.stream;await vid.play().catch(()=>{});await new Promise(r=>{if(vid.videoWidth)return r();vid.onloadedmetadata=()=>r()});vid.classList.add("on")}
+function stopCam(){S.stream?.getTracks().forEach(t=>t.stop());S.stream=null;vid.classList.remove("on")}
 
-/* ---------- Delaunay (einmal pro Gesicht) ---------- */
+/* ---------- Gesichtsnetz (Delaunay, einmal pro Gesicht) ---------- */
 function delaunay(P){const n=P.length;let mx=-1e9,my=-1e9,nx=1e9,ny=1e9;for(const p of P){mx=Math.max(mx,p[0]);my=Math.max(my,p[1]);nx=Math.min(nx,p[0]);ny=Math.min(ny,p[1])}
-  const d=Math.max(mx-nx,my-ny)*10,cxm=(mx+nx)/2,cym=(my+ny)/2,V=P.concat([[cxm-d,cym-d],[cxm,cym+d],[cxm+d,cym-d]]);
+  const d=Math.max(mx-nx,my-ny)*10,cm=(mx+nx)/2,cn=(my+ny)/2,V=P.concat([[cm-d,cn-d],[cm,cn+d],[cm+d,cn-d]]);
   let T=[[n,n+1,n+2]];const cc=t=>{const[a,b,c]=t.map(i=>V[i]),D=2*(a[0]*(b[1]-c[1])+b[0]*(c[1]-a[1])+c[0]*(a[1]-b[1]));if(!D)return[0,0,1e18];
     const A=a[0]**2+a[1]**2,B=b[0]**2+b[1]**2,C=c[0]**2+c[1]**2,x=(A*(b[1]-c[1])+B*(c[1]-a[1])+C*(a[1]-b[1]))/D,y=(A*(c[0]-b[0])+B*(a[0]-c[0])+C*(b[0]-a[0]))/D;return[x,y,(a[0]-x)**2+(a[1]-y)**2]};
   for(let i=0;i<n;i++){const p=V[i],bad=[],keep=[];for(const t of T){const c=t.c||(t.c=cc(t));((p[0]-c[0])**2+(p[1]-c[1])**2<c[2]?bad:keep).push(t)}
     const E=new Map();for(const t of bad)for(const[a,b]of[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]]){const k=a<b?a+"_"+b:b+"_"+a;E.set(k,E.has(k)?null:[a,b])}
     T=keep;for(const e of E.values())if(e)T.push([e[0],e[1],i])}
   return T.filter(t=>t[0]<n&&t[1]<n&&t[2]<n).map(t=>[t[0],t[1],t[2]])}
-function withForehead(pts){const chin=pts[8],out=pts.slice();for(let i=17;i<=26;i++){const p=pts[i];out.push([p[0]+(p[0]-chin[0])*.22,p[1]+(p[1]-chin[1])*.22])}return out}
+function withForehead(pts){const chin=pts[8],out=pts.slice();for(let i=17;i<=26;i++){const p=pts[i];out.push([p[0]+(p[0]-chin[0])*.24,p[1]+(p[1]-chin[1])*.24])}return out}
 
-/* ---------- Erkennung ---------- */
+/* ---------- Erkennung auf kleinem Bild (schnell), Anzeige wird jede Bildschirm-Aktualisierung weich nachgeführt ---------- */
+const small=document.createElement("canvas"),sctx=small.getContext("2d",{willReadFrequently:false});
+function grab(){const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.min(1,320/Math.max(vw,vh));const w=Math.round(vw*s),h=Math.round(vh*s);if(small.width!==w){small.width=w;small.height=h}sctx.drawImage(vid,0,0,w,h);return s}
 const dist=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)};
-async function detectLoop(){const api=S.api,opt=new api.TinyFaceDetectorOptions({inputSize:256,scoreThreshold:.45});let last=performance.now();
+const idle=()=>new Promise(r=>setTimeout(r,0));
+async function detectLoop(){const api=S.api,opt=new api.TinyFaceDetectorOptions({inputSize:224,scoreThreshold:.45});let last=performance.now(),miss=0;
   while(S.stage==="search"||S.stage==="scan"){
-    let d=null;try{d=await api.detectSingleFace(vid,opt).withFaceLandmarks()}catch{}
+    if(!vid.videoWidth){await idle();continue}
+    const sc=grab(),want=S.stage==="scan"&&S.it++%2===0&&Math.abs(S.yaw)<(S.enroll?30:20);
+    let d=null;try{d=want?await api.detectSingleFace(small,opt).withFaceLandmarks().withFaceDescriptor():await api.detectSingleFace(small,opt).withFaceLandmarks()}catch{}
     const now=performance.now();S.fps=S.fps*.8+(1000/Math.max(1,now-last))*.2;last=now;
-    if(d){const raw=d.landmarks.positions.map(p=>[p.x,p.y]),P=withForehead(raw);
-      S.L=S.L&&S.L.length===P.length?S.L.map((q,i)=>[q[0]+(P[i][0]-q[0])*.6,q[1]+(P[i][1]-q[1])*.6]):P;
-      if(!S.tri)S.tri=delaunay(P);const b=d.detection.box;S.box=[b.x,b.y,b.width,b.height];S.score=d.detection.score;
+    if(d){miss=0;const raw=d.landmarks.positions.map(p=>[p.x/sc,p.y/sc]);S.T=withForehead(raw);if(!S.tri)S.tri=delaunay(S.T);
+      const b=d.detection.box;S.box=[b.x/sc,b.y/sc,b.width/sc,b.height/sc];S.score=d.detection.score;
       const le=raw[36],re=raw[45],no=raw[30];S.yaw=((no[0]-le[0])/(re[0]-le[0])-.5)*90;
-      if(S.stage==="search"&&b.width>vid.videoWidth*.22){setStage("scan");sfx.lock();say(S.enroll?"Profil wird erstellt":"Scanne","Halte still");}
-      if(S.stage==="scan"){
-        if(Math.abs(S.yaw)<(S.enroll?28:18)){let desc=null;
-          try{const r=await api.detectSingleFace(vid,opt).withFaceLandmarks().withFaceDescriptor();desc=r?.descriptor||null}catch{}
-          if(desc){S.got.push(Array.from(desc));sfx.tick()}}
-        const need=S.enroll?5:2;S.prog=Math.min(1,S.got.length/need);
-        if(S.enroll&&S.got.length>=1&&S.got.length<need)say("Profil wird erstellt",["Gerade schauen","Kopf leicht nach links","Kopf leicht nach rechts","Kinn leicht hoch","Fast fertig"][S.got.length]||"");
-        if(S.got.length>=need){finish();return}}
-    }else if(S.stage==="scan"&&now-S.tStage>2500){setStage("search");S.got=[];S.prog=0;say("Kein Gesicht","Halte das Handy auf Augenhöhe")}
-    await new Promise(r=>requestAnimationFrame(r))}}
+      if(S.stage==="search"&&b.width/sc>vid.videoWidth*.2){setStage("scan");sfx.lock();say(S.enroll?"Profil wird erstellt":"Scanne …","Halte still");bar(0)}
+      if(S.stage==="scan"&&want&&d.descriptor){S.got.push(Array.from(d.descriptor));sfx.tick()}
+      if(S.stage==="scan"){const need=S.enroll?5:2;S.prog=Math.min(1,S.got.length/need);bar(S.prog);
+        if(S.enroll&&S.got.length&&S.got.length<need)$("sub").textContent=["Gerade schauen","Kopf leicht nach links","Kopf leicht nach rechts","Kinn leicht hoch","Fast fertig"][S.got.length]||"";
+        if(S.got.length>=need){finish();return}}}
+    else if(++miss>8&&S.stage==="scan"){setStage("search");S.got=[];S.prog=0;bar(null);say("Kein Gesicht","Halte das Handy auf Augenhöhe")}
+    await idle()}}
 async function finish(){
-  if(S.enroll){S.descs=S.got.map(d=>d.map(v=>Math.round(v*1e4)/1e4));LS.set("argus.scan.descs",S.descs);S.enroll=false;S.result="ok";S.pct=100;setStage("done");sfx.ok();
-    say("Profil gespeichert","Dein Gesicht ist eingelernt. Ab jetzt reicht ein Scan.");$("mode").textContent=REQ?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
-    if(REQ)setTimeout(()=>{S.got=[];S.prog=0;S.tri=null;setStage("search");say("Jetzt verifizieren","Schau nochmals in die Kamera");detectLoop()},1600);else end();return}
-  const best=Math.min(...S.got.map(g=>Math.min(...S.descs.map(d=>dist(d,g))))),avg=S.got.reduce((a,g)=>a+Math.min(...S.descs.map(d=>dist(d,g))),0)/S.got.length;
+  if(S.enroll){S.descs=S.got.map(d=>d.map(v=>Math.round(v*1e4)/1e4));LS.set("argus.scan.descs",S.descs);S.enroll=false;S.result="ok";S.pct=100;setStage("done");celebrate(true);
+    scramble("Profil gespeichert");$("sub").textContent="Dein Gesicht ist eingelernt.";$("mode").textContent=REQ?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
+    if(REQ)setTimeout(()=>{S.got=[];S.prog=0;S.result=null;document.body.className="";setStage("search");say("Jetzt verifizieren","Schau nochmals in die Kamera");bar(0);detectLoop()},1500);else end();return}
+  const per=S.got.map(g=>Math.min(...S.descs.map(d=>dist(d,g)))),avg=per.reduce((a,b)=>a+b,0)/per.length;
   S.pct=Math.max(0,Math.min(99,Math.round((1-avg/.9)*100)));
-  if(avg<.5&&best<.46){S.result="ok";setStage("done");sfx.ok();try{navigator.vibrate?.([30,40,30])}catch{}
-    say("Identität bestätigt",`Kevin Frey · Übereinstimmung ${S.pct} %`);
-    if(REQ){if(!S.secret){say("Identität bestätigt","Scanner nicht mit Argus gekoppelt");end();return}
-      try{await sendOk();$("sub").textContent=`Argus freigegeben · Übereinstimmung ${S.pct} %. Du kannst zu Argus zurück.`}catch{$("sub").textContent="Freigabe konnte nicht gesendet werden. Prüf die Internetverbindung."}}
+  if(avg<.5&&Math.min(...per)<.46){S.result="ok";setStage("done");celebrate(true);scramble("Identität bestätigt");$("sub").textContent=`Kevin Frey · Übereinstimmung ${S.pct} %`;
+    if(REQ){if(!S.secret){$("sub").textContent="Scanner nicht mit Argus gekoppelt";end();return}
+      try{await sendOk();$("sub").textContent=`Argus freigegeben · ${S.pct} % · du kannst zurück zu Argus`}catch{$("sub").textContent="Freigabe konnte nicht gesendet werden. Prüf das Internet."}}
     end()}
-  else{S.result="bad";setStage("done");sfx.bad();try{navigator.vibrate?.(300)}catch{}say("Zugriff verweigert",`Unbekanntes Gesicht · ${S.pct} %`);end(true)}}
-function end(retry){stopCam();$("go").hidden=false;$("go").textContent=retry?"NOCHMAL":"SCAN";$("links").hidden=false;$("reEnroll").hidden=!S.descs.length}
+  else{S.result="bad";setStage("done");celebrate(false);scramble("Zugriff verweigert");$("sub").textContent=`Unbekanntes Gesicht · ${S.pct} %`;end(true)}}
+function celebrate(ok){document.body.className=ok?"ok":"bad";bar(ok?1:null);(ok?sfx.ok:sfx.bad)();try{navigator.vibrate?.(ok?[30,40,30]:300)}catch{}
+  if(ok){const f=$("flash");f.classList.remove("go");void f.offsetWidth;f.classList.add("go");if(S.T)for(let i=0;i<160;i++){const p=S.T[i%S.T.length];S.parts.push({vx:(Math.random()-.5)*360,vy:(Math.random()-.5)*360,l:1,x:null,p})}}}
+function end(retry){clearTimeout(S.stopT);S.stopT=setTimeout(stopCam,1800);$("go").hidden=false;$("go").textContent=retry?"NOCHMAL":"SCAN";$("links").hidden=false;$("reEnroll").hidden=!S.descs.length}
 
-/* ---------- Freigabe an Argus (signiert) ---------- */
+/* ---------- Signierte Freigabe an Argus ---------- */
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function topicOf(secret){return "argus-"+hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("topic:"+secret))).slice(0,32)}
 async function sendOk(){const t=Math.floor(Date.now()/1000),key=await crypto.subtle.importKey("raw",new TextEncoder().encode(S.secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(`${REQ}|ok|${t}|${S.pct}`)));
-  const r=await fetch(NTFY+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:REQ,t,p:S.pct,s:sig})});if(!r.ok)throw new Error("ntfy")}
+  const r=await fetch("https://ntfy.sh/"+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:REQ,t,p:S.pct,s:sig})});if(!r.ok)throw new Error("ntfy")}
 
 /* ---------- Start ---------- */
 $("go").onclick=async()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume?.()}catch{}
-  if(REQ&&!S.secret){say("Nicht gekoppelt","Öffne in Argus: Einstellungen → Live-Scanner koppeln");return}
-  $("go").hidden=true;$("links").hidden=true;S.result=null;S.got=[];S.prog=0;S.tri=null;S.L=null;S.box=null;setStage("boot");say("System startet","Kamera und neuronales Modell");
-  try{await Promise.all([startCam(),loadModels()])}catch(e){setStage("idle");say("Kamera nicht verfügbar",e&&e.name==="NotAllowedError"?"Erlaube den Kamerazugriff in den Safari-Einstellungen":"Lade die Seite neu und versuch es nochmal");end(true);return}
+  if(REQ&&!S.secret){say("Nicht gekoppelt","In Argus: Einstellungen → Live-Scanner koppeln");return}
+  clearTimeout(S.stopT);document.body.className="";$("go").hidden=true;$("links").hidden=true;Object.assign(S,{result:null,got:[],prog:0,pv:0,tri:null,T:null,L:null,box:null,bs:null,parts:[],it:0});bar(null);
+  setStage("boot");say("System startet","Kamera und neuronales Modell");
+  try{await Promise.all([startCam(),loadModels()])}catch(e){setStage("idle");say("Kamera nicht verfügbar",e&&e.name==="NotAllowedError"?"Erlaube die Kamera in den Safari-Einstellungen":"Lade die Seite neu");end(true);return}
   setStage("search");say(S.enroll?"Gesicht einlernen":"Suche Gesicht","Schau direkt in die Kamera");detectLoop()};
-$("reEnroll").onclick=()=>{S.enroll=true;$("mode").textContent="GESICHT EINLERNEN";say("Gesicht neu einlernen","Tippe auf Scan");$("go").textContent="SCAN"};
+$("reEnroll").onclick=()=>{S.enroll=true;$("mode").textContent="GESICHT EINLERNEN";say("Gesicht neu einlernen","Tippe auf Scan")};
 
-/* ---------- Effekte ---------- */
-let W=0,H=0,DPR=1;const scan=document.createElement("canvas"),hexc=document.createElement("canvas");
-function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0);
-  scan.width=4;scan.height=4;const s=scan.getContext("2d");s.fillStyle="rgba(0,0,0,.28)";s.fillRect(0,0,4,1);
-  hexc.width=W;hexc.height=H;const h=hexc.getContext("2d");h.strokeStyle="rgba(120,226,255,.06)";h.lineWidth=1;const r=22,dx=r*1.732;
-  for(let y=0,row=0;y<H+r;y+=r*1.5,row++)for(let x=(row%2)*dx/2;x<W+dx;x+=dx){h.beginPath();for(let k=0;k<6;k++){const a=Math.PI/3*k+Math.PI/6;h.lineTo(x+r*Math.cos(a),y+r*Math.sin(a))}h.closePath();h.stroke()}}
+/* ---------- Effekte (nur Linien und Punkte, Video läuft separat) ---------- */
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0)}
 addEventListener("resize",resize);resize();
-const COL={c:[120,226,255],ok:[95,224,168],bad:[255,93,110]};
-const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
-function map(){const vw=vid.videoWidth||1,vh=vid.videoHeight||1,k=Math.max(W/vw,H/vh),ox=(W-vw*k)/2,oy=(H-vh*k)/2;return{k,ox,oy,f:p=>[W-(ox+p[0]*k),oy+p[1]*k]}}
-function frame(now){requestAnimationFrame(frame);const t=now/1000,st=S.stage,ts=(now-S.tStage)/1000,col=S.result==="ok"?COL.ok:S.result==="bad"?COL.bad:COL.c;
-  cx.globalCompositeOperation="source-over";cx.fillStyle="#02040a";cx.fillRect(0,0,W,H);
-  const live=S.stream&&vid.videoWidth;let M=null;
-  if(live){M=map();cx.save();cx.translate(W,0);cx.scale(-1,1);cx.globalAlpha=.9;cx.drawImage(vid,M.ox,M.oy,vid.videoWidth*M.k,vid.videoHeight*M.k);cx.restore();cx.globalAlpha=1;
-    cx.globalCompositeOperation="color";cx.fillStyle=rgba(col,1);cx.fillRect(0,0,W,H);cx.globalCompositeOperation="multiply";cx.fillStyle="rgba(40,70,110,1)";cx.fillRect(0,0,W,H);cx.globalCompositeOperation="source-over";
-    if(st==="done"&&S.result==="bad"&&ts<1.2){for(let i=0;i<8;i++){const y=Math.random()*H,h=6+Math.random()*30;cx.drawImage(cv,0,y*DPR,W*DPR,h*DPR,(Math.random()-.5)*40,y,W,h)}}}
-  cx.drawImage(hexc,0,0);
-  /* Vignette */
-  const vg=cx.createRadialGradient(W/2,H*.45,Math.min(W,H)*.25,W/2,H*.45,Math.max(W,H)*.75);vg.addColorStop(0,"rgba(2,4,10,0)");vg.addColorStop(1,"rgba(2,4,10,.92)");cx.fillStyle=vg;cx.fillRect(0,0,W,H);
-  /* Zielring */
+const COL={c:[120,226,255],ok:[95,224,168],bad:[255,93,110]},rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function mapper(){const vw=vid.videoWidth||1,vh=vid.videoHeight||1,k=Math.max(W/vw,H/vh),ox=(W-vw*k)/2,oy=(H-vh*k)/2;return{k,f:p=>[W-(ox+p[0]*k),oy+p[1]*k]}}
+const RT={x:innerWidth/2,y:innerHeight*.42,r:Math.min(innerWidth,innerHeight)*.3};
+let lastT=performance.now();
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-lastT)/1000);lastT=now;const t=now/1000,st=S.stage,ts=(now-S.tStage)/1000;
+  const col=S.result==="ok"?COL.ok:S.result==="bad"?COL.bad:COL.c;cx.clearRect(0,0,W,H);
+  /* weiche Nachführung */
+  if(S.T){const a=Math.min(1,dt*16);if(!S.L||S.L.length!==S.T.length)S.L=S.T.map(p=>p.slice());else for(let i=0;i<S.T.length;i++){S.L[i][0]+=(S.T[i][0]-S.L[i][0])*a;S.L[i][1]+=(S.T[i][1]-S.L[i][1])*a}
+    if(S.box){if(!S.bs)S.bs=S.box.slice();else for(let i=0;i<4;i++)S.bs[i]+=(S.box[i]-S.bs[i])*a}}
+  const M=vid.videoWidth?mapper():null;
   let fx=W/2,fy=H*.42,fr=Math.min(W,H)*.3;
-  if(S.box&&M&&(st==="scan"||st==="search"||st==="done")){const a=M.f([S.box[0]+S.box[2]/2,S.box[1]+S.box[3]/2]);fx=a[0];fy=a[1];fr=S.box[3]*M.k*.82}
-  BR.x+=(fx-BR.x)*.25;BR.y+=(fy-BR.y)*.25;BR.r+=(fr-BR.r)*.2;const X=BR.x,Y=BR.y,R=BR.r;
+  if(S.bs&&M&&st!=="idle"&&st!=="boot"){const c=M.f([S.bs[0]+S.bs[2]/2,S.bs[1]+S.bs[3]*.45]);fx=c[0];fy=c[1];fr=S.bs[3]*M.k*.8}
+  const e=Math.min(1,dt*10);RT.x+=(fx-RT.x)*e;RT.y+=(fy-RT.y)*e;RT.r+=(fr-RT.r)*e;const X=RT.x,Y=RT.y,R=RT.r;
   cx.globalCompositeOperation="lighter";cx.lineCap="round";
-  cx.strokeStyle=rgba(col,.22);cx.lineWidth=1;cx.beginPath();cx.arc(X,Y,R*1.18,0,6.283);cx.stroke();
-  cx.strokeStyle=rgba(col,.5);cx.lineWidth=1;cx.beginPath();for(let i=0;i<120;i++){const a=i/120*6.283+t*.15,l=i%10===0?10:4;cx.moveTo(X+Math.cos(a)*R*1.26,Y+Math.sin(a)*R*1.26);cx.lineTo(X+Math.cos(a)*(R*1.26-l),Y+Math.sin(a)*(R*1.26-l))}cx.stroke();
-  cx.lineWidth=2.5;[[0,.9],[1.3,2.2],[2.6,3.9],[4.3,5.4]].forEach(([a,b],i)=>{const o=t*(i%2?-.6:.45);cx.strokeStyle=rgba(col,i===2?.85:.45);cx.beginPath();cx.arc(X,Y,R*1.36,a+o,b+o);cx.stroke()});
-  cx.setLineDash([2,8]);cx.strokeStyle=rgba(col,.4);cx.lineWidth=1;cx.beginPath();cx.arc(X,Y,R*1.08,-t*.8,-t*.8+6.283);cx.stroke();cx.setLineDash([]);
-  if(st==="scan"||st==="done"){const p=st==="done"?1:S.prog;S.pv=(S.pv||0)+(p-(S.pv||0))*.12;cx.strokeStyle=rgba(col,.95);cx.lineWidth=4;cx.beginPath();cx.arc(X,Y,R*1.46,-Math.PI/2,-Math.PI/2+S.pv*6.283);cx.stroke();
-    cx.font="500 11px IBM Plex Mono,monospace";cx.fillStyle=rgba(col,.9);cx.textAlign="center";cx.fillText(`${Math.round(S.pv*100)} %`,X,Y-R*1.46-10)}
+  /* Ringe */
+  cx.strokeStyle=rgba(col,.25);cx.lineWidth=1;cx.beginPath();cx.arc(X,Y,R*1.2,0,6.283);cx.stroke();
+  cx.strokeStyle=rgba(col,.6);cx.beginPath();for(let i=0;i<120;i++){const a=i/120*6.283+t*.15,l=i%10===0?11:4;cx.moveTo(X+Math.cos(a)*R*1.28,Y+Math.sin(a)*R*1.28);cx.lineTo(X+Math.cos(a)*(R*1.28-l),Y+Math.sin(a)*(R*1.28-l))}cx.stroke();
+  cx.lineWidth=3;[[0,.9],[1.3,2.2],[2.6,3.9],[4.3,5.4]].forEach(([a,b],i)=>{const o=t*(i%2?-.6:.45)*(st==="scan"?2.2:1);cx.strokeStyle=rgba(col,i===2?.95:.5);cx.beginPath();cx.arc(X,Y,R*1.38,a+o,b+o);cx.stroke()});
+  cx.setLineDash([2,8]);cx.strokeStyle=rgba(col,.5);cx.lineWidth=1.2;cx.beginPath();cx.arc(X,Y,R*1.1,-t*.8,-t*.8+6.283);cx.stroke();cx.setLineDash([]);
+  if(st==="scan"||st==="done"){S.pv+=((st==="done"?1:S.prog)-S.pv)*Math.min(1,dt*8);cx.strokeStyle=rgba(col,1);cx.lineWidth=5;cx.beginPath();cx.arc(X,Y,R*1.48,-Math.PI/2,-Math.PI/2+S.pv*6.283);cx.stroke();
+    cx.font="600 13px IBM Plex Mono,monospace";cx.fillStyle="rgba(255,255,255,.95)";cx.textAlign="center";cx.fillText(`${Math.round(S.pv*100)} %`,X,Y-R*1.48-12)}
   /* Ecken */
-  const k=R*1.05,cl=R*.22,sn=st==="search"?(1+Math.sin(t*4)*.06):1;cx.strokeStyle=rgba(col,.95);cx.lineWidth=2.5;
-  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{const x=X+sx*k*sn,y=Y+sy*k*1.15*sn;cx.beginPath();cx.moveTo(x,y-sy*cl);cx.lineTo(x,y);cx.lineTo(x-sx*cl,y);cx.stroke()});
+  const k=R*1.05,cl=R*.24,sn=st==="search"?(1+Math.sin(t*4)*.07):1;cx.strokeStyle=rgba(col,1);cx.lineWidth=3;
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{const x=X+sx*k*sn,y=Y+sy*k*1.18*sn;cx.beginPath();cx.moveTo(x,y-sy*cl);cx.lineTo(x,y);cx.lineTo(x-sx*cl,y);cx.stroke()});
   /* Gesichtsnetz */
-  if(S.L&&S.tri&&M&&(st==="scan"||st==="done"||st==="search")){const P=S.L.map(M.f),age=st==="done"?ts:9;
-    const sweepY=Y-R*1.1+((t*.9)%1)*R*2.2;
-    cx.lineWidth=.8;cx.strokeStyle=rgba(col,.32);cx.beginPath();for(const[a,b,c]of S.tri){cx.moveTo(P[a][0],P[a][1]);cx.lineTo(P[b][0],P[b][1]);cx.lineTo(P[c][0],P[c][1]);cx.closePath()}cx.stroke();
-    cx.lineWidth=1.6;cx.strokeStyle=rgba(col,.85);cx.beginPath();
-    [[0,16],[17,21],[22,26],[27,30],[31,35]].forEach(([a,b])=>{for(let i=a;i<b;i++){cx.moveTo(P[i][0],P[i][1]);cx.lineTo(P[i+1][0],P[i+1][1])}});
-    [[36,41],[42,47],[48,59],[60,67]].forEach(([a,b])=>{for(let i=a;i<=b;i++){const j=i===b?a:i+1;cx.moveTo(P[i][0],P[i][1]);cx.lineTo(P[j][0],P[j][1])}});cx.stroke();
-    for(let i=0;i<P.length;i++){const near=Math.abs(P[i][1]-sweepY)<18,s=near?3.2:1.6;cx.fillStyle=near?"rgba(255,255,255,.95)":rgba(col,.9);cx.fillRect(P[i][0]-s/2,P[i][1]-s/2,s,s)
-      if(near&&Math.random()<.25&&S.parts.length<260)S.parts.push({x:P[i][0],y:P[i][1],vx:(Math.random()-.5)*60,vy:-20-Math.random()*50,l:1})}
-    if(st!=="done"){const g=cx.createLinearGradient(0,sweepY-50,0,sweepY+2);g.addColorStop(0,rgba(col,0));g.addColorStop(1,rgba(col,.38));cx.fillStyle=g;cx.fillRect(X-R*1.1,sweepY-50,R*2.2,52);
-      cx.strokeStyle="rgba(255,255,255,.85)";cx.lineWidth=1.2;cx.beginPath();cx.moveTo(X-R*1.15,sweepY);cx.lineTo(X+R*1.15,sweepY);cx.stroke()}
-    /* Datenanzeige */
-    cx.font="500 10.5px IBM Plex Mono,monospace";cx.textAlign="left";const lx=Math.min(W-150,X+R*1.5),ly=Y-R*.6;
-    const rows=[["PUNKTE",`${S.L.length}`],["KONFIDENZ",S.score.toFixed(3)],["DREHUNG",`${S.yaw>=0?"+":""}${S.yaw.toFixed(1)}°`],["VEKTOR",`128D · ${S.got.length}`],["BILDER/S",S.fps.toFixed(0)]];
-    if(W>520)rows.forEach(([a,b],i)=>{cx.fillStyle=rgba(col,.55);cx.fillText(a,lx,ly+i*18);cx.fillStyle="rgba(232,238,249,.95)";cx.fillText(b,lx+78,ly+i*18)});
-    else{cx.textAlign="center";cx.fillStyle=rgba(col,.75);cx.fillText(`${S.L.length} PUNKTE · ${S.score.toFixed(2)} · ${S.yaw>=0?"+":""}${S.yaw.toFixed(0)}° · 128D·${S.got.length}`,W/2,Y+R*1.62)}}
+  if(S.L&&S.tri&&M&&st!=="idle"&&st!=="boot"){const P=S.L.map(M.f),sweep=Y-R*1.15+((t*.85)%1)*R*2.3,on=st!=="done";
+    for(const[a,b,c]of S.tri){const my=(P[a][1]+P[b][1]+P[c][1])/3,n=on?Math.max(0,1-Math.abs(my-sweep)/45):0;if(n<.05)continue;cx.fillStyle=rgba(col,.22*n);cx.beginPath();cx.moveTo(P[a][0],P[a][1]);cx.lineTo(P[b][0],P[b][1]);cx.lineTo(P[c][0],P[c][1]);cx.fill()}
+    cx.lineWidth=.9;cx.strokeStyle=rgba(col,.5);cx.beginPath();for(const[a,b,c]of S.tri){cx.moveTo(P[a][0],P[a][1]);cx.lineTo(P[b][0],P[b][1]);cx.lineTo(P[c][0],P[c][1]);cx.closePath()}cx.stroke();
+    const cont=()=>{cx.beginPath();[[0,16],[17,21],[22,26],[27,30],[31,35]].forEach(([a,b])=>{for(let i=a;i<b;i++){cx.moveTo(P[i][0],P[i][1]);cx.lineTo(P[i+1][0],P[i+1][1])}});
+      [[36,41],[42,47],[48,59],[60,67]].forEach(([a,b])=>{for(let i=a;i<=b;i++){const j=i===b?a:i+1;cx.moveTo(P[i][0],P[i][1]);cx.lineTo(P[j][0],P[j][1])}});cx.stroke()};
+    cx.lineWidth=6;cx.strokeStyle=rgba(col,.16);cont();cx.lineWidth=1.8;cx.strokeStyle=rgba(col,1);cont();
+    for(let i=0;i<P.length;i++){const near=on&&Math.abs(P[i][1]-sweep)<20,s=near?3.6:2;cx.fillStyle=near?"#fff":rgba(col,1);cx.fillRect(P[i][0]-s/2,P[i][1]-s/2,s,s);
+      if(near&&Math.random()<.18&&S.parts.length<200)S.parts.push({x:P[i][0],y:P[i][1],vx:(Math.random()-.5)*50,vy:-30-Math.random()*60,l:1})}
+    if(on){const g=cx.createLinearGradient(0,sweep-60,0,sweep+2);g.addColorStop(0,rgba(col,0));g.addColorStop(1,rgba(col,.45));cx.fillStyle=g;cx.fillRect(X-R*1.15,sweep-60,R*2.3,62);
+      cx.strokeStyle="#fff";cx.lineWidth=1.5;cx.beginPath();cx.moveTo(X-R*1.2,sweep);cx.lineTo(X+R*1.2,sweep);cx.stroke()}
+    /* Daten */
+    const rows=[["PUNKTE",`${S.L.length}`],["KONFIDENZ",S.score.toFixed(3)],["DREHUNG",`${S.yaw>=0?"+":""}${S.yaw.toFixed(1)}°`],["MERKMALE",`128 × ${S.got.length}`],["TRACKING",`${S.fps.toFixed(0)} fps`]];
+    cx.font="500 12px IBM Plex Mono,monospace";
+    if(W>560){cx.textAlign="left";const lx=Math.min(W-170,X+R*1.6),ly=Y-R*.55;rows.forEach(([a,b],i)=>{cx.fillStyle=rgba(col,.75);cx.fillText(a,lx,ly+i*20);cx.fillStyle="#fff";cx.fillText(b,lx+92,ly+i*20)})}
+    else{cx.textAlign="center";cx.fillStyle="rgba(255,255,255,.92)";cx.fillText(rows.slice(0,4).map(r=>r[1]).join("  ·  "),W/2,Math.min(H*.7,Y+R*1.7))}}
   /* Partikel */
-  const dt=1/60;S.parts=S.parts.filter(p=>(p.l-=dt*1.1)>0);for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;cx.fillStyle=rgba(col,p.l*.8);cx.fillRect(p.x,p.y,2,2)}
-  /* Ergebnis */
-  if(st==="done"){for(let i=0;i<3;i++){const q=(ts*.9-i*.18);if(q<0||q>1)continue;cx.strokeStyle=rgba(col,(1-q)*.8);cx.lineWidth=3*(1-q)+.5;cx.beginPath();cx.arc(X,Y,R*(1.2+q*2.4),0,6.283);cx.stroke()}
-    if(ts<.25){cx.fillStyle=rgba(col,(.25-ts)*1.6);cx.fillRect(0,0,W,H)}}
-  if(st==="boot"){cx.font="500 11px IBM Plex Mono,monospace";cx.textAlign="left";cx.fillStyle=rgba(col,.85);
-    const L=["› INITIALISIERE OPTIK","› LADE NEURONALES MODELL","› KALIBRIERE SENSOR","› BIOMETRIE BEREIT"];L.slice(0,Math.min(L.length,Math.floor(ts*4)+1)).forEach((s,i)=>cx.fillText(s,24,H*.18+i*18))}
-  cx.globalCompositeOperation="source-over";
-  /* Scanlines */
-  cx.fillStyle=cx.createPattern(scan,"repeat");cx.fillRect(0,0,W,H)}
-const BR={x:innerWidth/2,y:innerHeight*.42,r:Math.min(innerWidth,innerHeight)*.3};
+  S.parts=S.parts.filter(p=>(p.l-=dt*1.2)>0);for(const p of S.parts){if(p.x==null&&M){const q=M.f(p.p);p.x=q[0];p.y=q[1]}p.x+=p.vx*dt;p.y+=p.vy*dt;cx.fillStyle=rgba(col,p.l);cx.fillRect(p.x,p.y,2.4,2.4)}
+  /* Ergebnis-Wellen */
+  if(st==="done")for(let i=0;i<3;i++){const q=ts*.9-i*.18;if(q<0||q>1)continue;cx.strokeStyle=rgba(col,(1-q)*.9);cx.lineWidth=4*(1-q)+.5;cx.beginPath();cx.arc(X,Y,R*(1.2+q*2.6),0,6.283);cx.stroke()}
+  if(st==="boot"){cx.font="500 12px IBM Plex Mono,monospace";cx.textAlign="left";cx.fillStyle=rgba(col,.95);
+    ["› INITIALISIERE OPTIK","› LADE NEURONALES MODELL","› KALIBRIERE SENSOR","› BIOMETRIE BEREIT"].slice(0,Math.floor(ts*5)+1).forEach((s,i)=>cx.fillText(s,24,H*.2+i*20))}
+  cx.globalCompositeOperation="source-over"}
 requestAnimationFrame(frame);
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&S.stage!=="done"&&S.stage!=="idle"){stopCam();setStage("idle");say("Pausiert","Tippe, um neu zu starten");$("go").hidden=false;$("go").textContent="SCAN"}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&(S.stage==="search"||S.stage==="scan"||S.stage==="boot")){stopCam();setStage("idle");say("Pausiert","Tippe, um neu zu starten");bar(null);$("go").hidden=false;$("go").textContent="SCAN"}});
 }
 </script>
 </body>
