@@ -20,6 +20,7 @@ html,body{height:100%;background:#02040a;color:var(--ink);overflow:hidden;font-f
 .layer{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;pointer-events:none}
 #cam{object-fit:cover;transform:scaleX(-1);filter:saturate(.55) contrast(1.12) brightness(1.06);opacity:0;transition:opacity .7s ease,filter .5s}
 #cam.on{opacity:1}
+#cam.back{transform:none}
 .tint{background:var(--tint);mix-blend-mode:color;transition:background .5s}
 body.ok{--tint:rgba(70,220,150,.34)}body.bad{--tint:rgba(255,70,90,.42)}
 .grid{opacity:.55;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='76' viewBox='0 0 44 76'%3E%3Cpath d='M22 0l22 12.7v25.4L22 50.8 0 38.1V12.7zM22 50.8V76' fill='none' stroke='%2378e2ff' stroke-opacity='.12'/%3E%3C/svg%3E")}
@@ -76,7 +77,7 @@ const cv=$("fx"),cx=cv.getContext("2d"),vid=$("cam");
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 const hash=new URLSearchParams(location.hash.slice(1));
 if(/^[0-9a-f]{64}$/.test(hash.get("pair")||"")){LS.set("argus.scan.secret",hash.get("pair"));history.replaceState(null,"",location.pathname)}
-const REQ=/^[a-z0-9]{6,40}$/.test(hash.get("r")||"")?hash.get("r"):null;
+let REQ=/^[a-z0-9]{6,40}$/.test(hash.get("r")||"")?hash.get("r"):null;
 const S={stage:"idle",secret:LS.get("argus.scan.secret",null),descs:LS.get("argus.scan.descs",[]),enroll:false,api:null,ready:null,stream:null,
   T:null,L:null,tri:null,box:null,bs:null,score:0,prog:0,pv:0,got:[],tStage:performance.now(),result:null,pct:0,parts:[],yaw:0,fps:0,it:0};
 S.enroll=!S.descs.length;
@@ -85,7 +86,7 @@ const setStage=s=>{S.stage=s;S.tStage=performance.now()};
 const bar=p=>{$("bar").hidden=p==null;if(p!=null)$("bar").firstChild.style.width=Math.round(p*100)+"%"};
 $("mode").textContent=S.enroll?"GESICHT EINLERNEN":S.secret?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
 $("reEnroll").hidden=!S.descs.length;
-if(REQ&&!S.secret)say("Nicht gekoppelt","In Argus: Einstellungen → Live-Scanner koppeln");
+if(!S.secret)say("Mit Argus koppeln","Tippe auf Scan und richte die Kamera auf den QR-Code in Argus");
 else if(S.enroll)say("Gesicht einlernen","Tippe auf Scan und schau in die Kamera");
 
 /* Text-Effekt: Buchstaben laufen durch */
@@ -109,8 +110,8 @@ function loadModels(){if(S.ready)return S.ready;const api=window.faceapi;
 loadModels().catch(()=>{});
 
 /* ---------- Kamera ---------- */
-async function startCam(){if(S.stream)return;
-  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:860},frameRate:{ideal:30}},audio:false});
+async function startCam(facing="user"){if(S.stream&&S.facing===facing)return;if(S.stream)stopCam();S.facing=facing;vid.classList.toggle("back",facing!=="user");
+  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:860},frameRate:{ideal:30}},audio:false});
   vid.srcObject=S.stream;await vid.play().catch(()=>{});await new Promise(r=>{if(vid.videoWidth)return r();vid.onloadedmetadata=()=>r()});vid.classList.add("on")}
 function stopCam(){S.stream?.getTracks().forEach(t=>t.stop());S.stream=null;vid.classList.remove("on")}
 
@@ -161,6 +162,20 @@ function celebrate(ok){document.body.className=ok?"ok":"bad";bar(ok?1:null);(ok?
   if(ok){const f=$("flash");f.classList.remove("go");void f.offsetWidth;f.classList.add("go");if(S.T)for(let i=0;i<160;i++){const p=S.T[i%S.T.length];S.parts.push({vx:(Math.random()-.5)*360,vy:(Math.random()-.5)*360,l:1,x:null,p})}}}
 function end(retry){clearTimeout(S.stopT);S.stopT=setTimeout(stopCam,1800);$("go").hidden=false;$("go").textContent=retry?"NOCHMAL":"SCAN";$("links").hidden=false;$("reEnroll").hidden=!S.descs.length}
 
+/* ---------- Koppeln per QR-Code (Rückkamera) ---------- */
+let JQ=null;function loadJsQR(){if(JQ)return JQ;JQ=new Promise((res,rej)=>{if(window.jsQR)return res(window.jsQR);const sc=document.createElement("script");sc.src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";sc.onload=()=>res(window.jsQR);sc.onerror=rej;document.head.append(sc)});JQ.catch(()=>{JQ=null});return JQ}
+async function qrLoop(){let dec;try{dec=await loadJsQR()}catch{say("Fehler","QR-Leser konnte nicht geladen werden");end(true);return}
+  const c=document.createElement("canvas"),g=c.getContext("2d",{willReadFrequently:true});
+  while(S.stage==="qr"){if(vid.videoWidth){const k=Math.min(1,520/Math.max(vid.videoWidth,vid.videoHeight));c.width=vid.videoWidth*k|0;c.height=vid.videoHeight*k|0;g.drawImage(vid,0,0,c.width,c.height);
+      const q=dec(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"});
+      if(q&&q.data){const m=/#(.+)$/.exec(q.data),h=new URLSearchParams(m?m[1]:""),p=h.get("pair");
+        if(/^[0-9a-f]{64}$/.test(p||"")){S.secret=p;LS.set("argus.scan.secret",p);const rr=h.get("r");if(/^[a-z0-9]{6,40}$/.test(rr||""))REQ=rr;sfx.lock();try{navigator.vibrate?.(40)}catch{}
+          scramble("Mit Argus gekoppelt");$("sub").textContent="Jetzt dein Gesicht";$("mode").textContent=S.enroll?"GESICHT EINLERNEN":"FREIGABE FÜR ARGUS";setStage("boot");
+          try{await Promise.all([startCam("user"),loadModels()])}catch{say("Kamera nicht verfügbar","Lade die Seite neu");end(true);return}
+          setStage("search");say(S.enroll?"Gesicht einlernen":"Suche Gesicht","Schau direkt in die Kamera");detectLoop();return}
+        else $("sub").textContent="Das ist nicht der Argus-Code"}}
+    await new Promise(r=>setTimeout(r,90))}}
+
 /* ---------- Signierte Freigabe an Argus ---------- */
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function topicOf(secret){return "argus-"+hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("topic:"+secret))).slice(0,32)}
@@ -170,10 +185,11 @@ async function sendOk(){const t=Math.floor(Date.now()/1000),key=await crypto.sub
 
 /* ---------- Start ---------- */
 $("go").onclick=async()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume?.()}catch{}
-  if(REQ&&!S.secret){say("Nicht gekoppelt","In Argus: Einstellungen → Live-Scanner koppeln");return}
   clearTimeout(S.stopT);document.body.className="";$("go").hidden=true;$("links").hidden=true;Object.assign(S,{result:null,got:[],prog:0,pv:0,tri:null,T:null,L:null,box:null,bs:null,parts:[],it:0});bar(null);
+  if(!S.secret){setStage("boot");say("Koppeln","Kamera startet");try{await startCam("environment")}catch(e){setStage("idle");say("Kamera nicht verfügbar",e&&e.name==="NotAllowedError"?"Erlaube die Kamera in den Safari-Einstellungen":"Lade die Seite neu");end(true);return}
+    loadModels().catch(()=>{});setStage("qr");say("Code scannen","Richte die Kamera auf den QR-Code in Argus");qrLoop();return}
   setStage("boot");say("System startet","Kamera und neuronales Modell");
-  try{await Promise.all([startCam(),loadModels()])}catch(e){setStage("idle");say("Kamera nicht verfügbar",e&&e.name==="NotAllowedError"?"Erlaube die Kamera in den Safari-Einstellungen":"Lade die Seite neu");end(true);return}
+  try{await Promise.all([startCam("user"),loadModels()])}catch(e){setStage("idle");say("Kamera nicht verfügbar",e&&e.name==="NotAllowedError"?"Erlaube die Kamera in den Safari-Einstellungen":"Lade die Seite neu");end(true);return}
   setStage("search");say(S.enroll?"Gesicht einlernen":"Suche Gesicht","Schau direkt in die Kamera");detectLoop()};
 $("reEnroll").onclick=()=>{S.enroll=true;$("mode").textContent="GESICHT EINLERNEN";say("Gesicht neu einlernen","Tippe auf Scan")};
 
@@ -195,6 +211,7 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
   if(S.bs&&M&&st!=="idle"&&st!=="boot"){const c=M.f([S.bs[0]+S.bs[2]/2,S.bs[1]+S.bs[3]*.45]);fx=c[0];fy=c[1];fr=S.bs[3]*M.k*.8}
   const e=Math.min(1,dt*10);RT.x+=(fx-RT.x)*e;RT.y+=(fy-RT.y)*e;RT.r+=(fr-RT.r)*e;const X=RT.x,Y=RT.y,R=RT.r;
   cx.globalCompositeOperation="lighter";cx.lineCap="round";
+  if(st!=="qr"){
   /* Ringe */
   cx.strokeStyle=rgba(col,.25);cx.lineWidth=1;cx.beginPath();cx.arc(X,Y,R*1.2,0,6.283);cx.stroke();
   cx.strokeStyle=rgba(col,.6);cx.beginPath();for(let i=0;i<120;i++){const a=i/120*6.283+t*.15,l=i%10===0?11:4;cx.moveTo(X+Math.cos(a)*R*1.28,Y+Math.sin(a)*R*1.28);cx.lineTo(X+Math.cos(a)*(R*1.28-l),Y+Math.sin(a)*(R*1.28-l))}cx.stroke();
@@ -221,15 +238,19 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last
     cx.font="500 12px IBM Plex Mono,monospace";
     if(W>560){cx.textAlign="left";const lx=Math.min(W-170,X+R*1.6),ly=Y-R*.55;rows.forEach(([a,b],i)=>{cx.fillStyle=rgba(col,.75);cx.fillText(a,lx,ly+i*20);cx.fillStyle="#fff";cx.fillText(b,lx+92,ly+i*20)})}
     else{cx.textAlign="center";cx.fillStyle="rgba(255,255,255,.92)";cx.fillText(rows.slice(0,4).map(r=>r[1]).join("  ·  "),W/2,Math.min(H*.7,Y+R*1.7))}}
+  }
   /* Partikel */
   S.parts=S.parts.filter(p=>(p.l-=dt*1.2)>0);for(const p of S.parts){if(p.x==null&&M){const q=M.f(p.p);p.x=q[0];p.y=q[1]}p.x+=p.vx*dt;p.y+=p.vy*dt;cx.fillStyle=rgba(col,p.l);cx.fillRect(p.x,p.y,2.4,2.4)}
   /* Ergebnis-Wellen */
   if(st==="done")for(let i=0;i<3;i++){const q=ts*.9-i*.18;if(q<0||q>1)continue;cx.strokeStyle=rgba(col,(1-q)*.9);cx.lineWidth=4*(1-q)+.5;cx.beginPath();cx.arc(X,Y,R*(1.2+q*2.6),0,6.283);cx.stroke()}
+  if(st==="qr"){const q=Math.min(W,H)*.32,qx=W/2,qy=H*.42,l=q*.28,pulse=1+Math.sin(t*5)*.03;cx.strokeStyle=rgba(col,1);cx.lineWidth=4;
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([sx,sy])=>{const x=qx+sx*q*pulse,y=qy+sy*q*pulse;cx.beginPath();cx.moveTo(x,y-sy*l);cx.lineTo(x,y);cx.lineTo(x-sx*l,y);cx.stroke()});
+    const ly=qy-q+((t*.8)%1)*2*q;cx.strokeStyle="#fff";cx.lineWidth=2;cx.beginPath();cx.moveTo(qx-q,ly);cx.lineTo(qx+q,ly);cx.stroke()}
   if(st==="boot"){cx.font="500 12px IBM Plex Mono,monospace";cx.textAlign="left";cx.fillStyle=rgba(col,.95);
     ["› INITIALISIERE OPTIK","› LADE NEURONALES MODELL","› KALIBRIERE SENSOR","› BIOMETRIE BEREIT"].slice(0,Math.floor(ts*5)+1).forEach((s,i)=>cx.fillText(s,24,H*.2+i*20))}
   cx.globalCompositeOperation="source-over"}
 requestAnimationFrame(frame);
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&(S.stage==="search"||S.stage==="scan"||S.stage==="boot")){stopCam();setStage("idle");say("Pausiert","Tippe, um neu zu starten");bar(null);$("go").hidden=false;$("go").textContent="SCAN"}});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&(S.stage==="search"||S.stage==="scan"||S.stage==="boot"||S.stage==="qr")){stopCam();setStage("idle");say("Pausiert","Tippe, um neu zu starten");bar(null);$("go").hidden=false;$("go").textContent="SCAN"}});
 }
 </script>
 </body>
