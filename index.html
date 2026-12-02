@@ -83,7 +83,7 @@ S.enroll=!S.descs.length;
 const say=(a,b)=>{$("msg").textContent=a;$("sub").textContent=b||""};
 const setStage=s=>{S.stage=s;S.tStage=performance.now()};
 const bar=p=>{$("bar").hidden=p==null;if(p!=null)$("bar").firstChild.style.width=Math.round(p*100)+"%"};
-$("mode").textContent=S.enroll?"GESICHT EINLERNEN":REQ?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
+$("mode").textContent=S.enroll?"GESICHT EINLERNEN":S.secret?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
 $("reEnroll").hidden=!S.descs.length;
 if(REQ&&!S.secret)say("Nicht gekoppelt","In Argus: Einstellungen → Live-Scanner koppeln");
 else if(S.enroll)say("Gesicht einlernen","Tippe auf Scan und schau in die Kamera");
@@ -148,13 +148,13 @@ async function detectLoop(){const api=S.api,opt=new api.TinyFaceDetectorOptions(
     await idle()}}
 async function finish(){
   if(S.enroll){S.descs=S.got.map(d=>d.map(v=>Math.round(v*1e4)/1e4));LS.set("argus.scan.descs",S.descs);S.enroll=false;S.result="ok";S.pct=100;setStage("done");celebrate(true);
-    scramble("Profil gespeichert");$("sub").textContent="Dein Gesicht ist eingelernt.";$("mode").textContent=REQ?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
-    if(REQ)setTimeout(()=>{S.got=[];S.prog=0;S.result=null;document.body.className="";setStage("search");say("Jetzt verifizieren","Schau nochmals in die Kamera");bar(0);detectLoop()},1500);else end();return}
+    scramble("Profil gespeichert");$("sub").textContent="Dein Gesicht ist eingelernt.";$("mode").textContent=S.secret?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
+    if(S.secret)setTimeout(()=>{S.got=[];S.prog=0;S.result=null;document.body.className="";setStage("search");say("Jetzt verifizieren","Schau nochmals in die Kamera");bar(0);detectLoop()},1500);else end();return}
   const per=S.got.map(g=>Math.min(...S.descs.map(d=>dist(d,g)))),avg=per.reduce((a,b)=>a+b,0)/per.length;
   S.pct=Math.max(0,Math.min(99,Math.round((1-avg/.9)*100)));
   if(avg<.5&&Math.min(...per)<.46){S.result="ok";setStage("done");celebrate(true);scramble("Identität bestätigt");$("sub").textContent=`Kevin Frey · Übereinstimmung ${S.pct} %`;
-    if(REQ){if(!S.secret){$("sub").textContent="Scanner nicht mit Argus gekoppelt";end();return}
-      try{await sendOk();$("sub").textContent=`Argus freigegeben · ${S.pct} % · du kannst zurück zu Argus`}catch{$("sub").textContent="Freigabe konnte nicht gesendet werden. Prüf das Internet."}}
+    if(S.secret){try{await sendOk();$("sub").textContent=`✓ An Argus gesendet · ${S.pct} % · Argus entsperrt sich in ein paar Sekunden`}catch{$("sub").textContent="Freigabe konnte nicht gesendet werden. Prüf das Internet."}}
+    else $("sub").textContent="Scanner nicht mit Argus gekoppelt: in Argus Zahnrad → Live-Scanner koppeln";
     end()}
   else{S.result="bad";setStage("done");celebrate(false);scramble("Zugriff verweigert");$("sub").textContent=`Unbekanntes Gesicht · ${S.pct} %`;end(true)}}
 function celebrate(ok){document.body.className=ok?"ok":"bad";bar(ok?1:null);(ok?sfx.ok:sfx.bad)();try{navigator.vibrate?.(ok?[30,40,30]:300)}catch{}
@@ -165,8 +165,8 @@ function end(retry){clearTimeout(S.stopT);S.stopT=setTimeout(stopCam,1800);$("go
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function topicOf(secret){return "argus-"+hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("topic:"+secret))).slice(0,32)}
 async function sendOk(){const t=Math.floor(Date.now()/1000),key=await crypto.subtle.importKey("raw",new TextEncoder().encode(S.secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-  const sig=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(`${REQ}|ok|${t}|${S.pct}`)));
-  const r=await fetch("https://ntfy.sh/"+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:REQ,t,p:S.pct,s:sig})});if(!r.ok)throw new Error("ntfy")}
+  const rq=REQ||"frei",sig=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(`${rq}|ok|${t}|${S.pct}`)));
+  const r=await fetch("https://ntfy.sh/"+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:rq,t,p:S.pct,s:sig})});if(!r.ok)throw new Error("ntfy")}
 
 /* ---------- Start ---------- */
 $("go").onclick=async()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume?.()}catch{}
