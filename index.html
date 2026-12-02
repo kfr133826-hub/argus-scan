@@ -66,6 +66,7 @@ body.ok #bar i{background:var(--ok)}
   <div id="sub">Tippe, um den Scan zu starten</div>
   <div id="bar" hidden><i></i></div>
   <button class="go" id="go" type="button">SCAN</button>
+  <div id="diag" style="margin-top:8px;font-size:11px;color:var(--dim);letter-spacing:.04em"></div>
   <div class="links" id="links"><button type="button" id="reEnroll">Gesicht neu einlernen</button></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
@@ -86,6 +87,7 @@ const setStage=s=>{S.stage=s;S.tStage=performance.now()};
 const bar=p=>{$("bar").hidden=p==null;if(p!=null)$("bar").firstChild.style.width=Math.round(p*100)+"%"};
 $("mode").textContent=S.enroll?"GESICHT EINLERNEN":S.secret?"FREIGABE FÜR ARGUS":"BIOMETRISCHE VERIFIKATION";
 $("reEnroll").hidden=!S.descs.length;
+const diag=()=>{$("diag").textContent=`v5 · gekoppelt: ${S.secret?"ja ("+S.secret.slice(0,4)+")":"nein"} · Gesicht: ${S.descs.length?"ja":"nein"}${REQ?" · Anfrage "+REQ.slice(0,4):""}`};diag();setInterval(diag,1000);
 if(!S.secret)say("Mit Argus koppeln","Tippe auf Scan und richte die Kamera auf den QR-Code in Argus");
 else if(S.enroll)say("Gesicht einlernen","Tippe auf Scan und schau in die Kamera");
 
@@ -181,7 +183,7 @@ const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(
 async function topicOf(secret){return "argus-"+hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("topic:"+secret))).slice(0,32)}
 async function sendOk(){const t=Math.floor(Date.now()/1000),key=await crypto.subtle.importKey("raw",new TextEncoder().encode(S.secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const rq=REQ||"frei",sig=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(`${rq}|ok|${t}|${S.pct}`)));
-  const r=await fetch("https://ntfy.sh/"+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:rq,t,p:S.pct,s:sig})});if(!r.ok)throw new Error("ntfy")}
+  const r=await fetch("https://ntfy.sh/"+await topicOf(S.secret),{method:"POST",body:JSON.stringify({r:rq,t,p:S.pct,s:sig})});S.sent=r.status;if(!r.ok)throw new Error("ntfy "+r.status)}
 
 /* ---------- Start ---------- */
 $("go").onclick=async()=>{try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume?.()}catch{}
